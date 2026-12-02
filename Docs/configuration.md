@@ -17,6 +17,9 @@
 | `CatalogSyncStaleMinutes` | `15` | Online agents whose last catalog sync is older than this are stale on Sync Health |
 | `PublishAgentHeartbeatEvents` | `false` | Emit `agent.heartbeat` on the in-process event bus (noisy; see [Event Bus](./event-bus.md)) |
 | `GatePauseTimeoutMs` | `2000` | Server dispatch gate pause timeout (Cancel on expiry) |
+| `PluginsEnabled` | `false` | Load `IZeronServerPlugin` from `PluginsDirectory` |
+| `PluginsDirectory` | `plugins` | Folder under Server content root |
+| `PluginsAllowList` | `*` | Plugin DLL file names (`SampleServerObservePlugin.dll`) |
 | `DispatchIntervalMs` | `5000` | Background task dispatch interval |
 | `ScheduleIntervalMs` | `15000` | Central cron schedule poll interval |
 | `RetentionEnabled` | `true` | Prune old audit logs, install-result tips, and catalog versions |
@@ -59,7 +62,11 @@ Set `ASPNETCORE_ENVIRONMENT=Production` to load production settings. Align agent
 
 ## Zeron.Demand (`App.config`)
 
-Start from `App.Sample.config` (production-shaped) or the published sample next to the agent binary.
+**Host:** On Windows, the default entry runs via Topshelf (Windows Service). Use `--console`, `-c`, or `ZERON_DEMAND_FOREGROUND=1` for foreground mode. On Linux/macOS ( `net10.0` build ), the agent always runs as a foreground / **systemd** host (`Microsoft.Extensions.Hosting`).
+
+**Scripts on Linux:** Register `pwsh` or `bash` with `script_engine_{id}_*` keys (see [Script Host](./script-host.md)); Windows PowerShell (`script_powershell_*`) is skipped when not on Windows.
+
+Start from `App.Sample.config` (Windows-oriented) or **`App.Sample.linux.config`** ( `env:` API keys, pwsh/bash engines). Boot-only validation: `scripts/linux-smoke.sh` and `Resource/App.Smoke.config`.
 
 | Key | Description |
 |-----|-------------|
@@ -77,6 +84,16 @@ Start from `App.Sample.config` (production-shaped) or the published sample next 
 | `zmq_pub_addr` | Local event PUB bind (plaintext) |
 | `encryption_salt_key` | Must match Server `EncryptionSaltKey` (or `ZERON_CRYPT_SALT`) |
 | `encryption_iv_key` | Must match Server `EncryptionIvKey` (or `ZERON_CRYPT_IV`) |
+
+**Secret references (ZMQ `zmq_sub_api_key` allow-list values):** each entry may be plaintext, or:
+
+| Prefix | Platform | Example |
+|--------|----------|---------|
+| `dpapi:` | Windows only | `dpapi:` + Base64 DPAPI blob (LocalMachine) |
+| `env:` | All | `env:ZERON_AGENT_API_KEY` |
+| `file:` | All | `file:secrets/agent-api.key` (relative to agent base directory) |
+
+On Linux agents, prefer `env:` / `file:` (or plaintext in locked-down configs). Set `ZERON_CRYPT_SALT` / `ZERON_CRYPT_IV` in the environment when you do not embed encryption keys in `App.config`.
 | `script_powershell_enabled` | Enable built-in PowerShell script engine (`true` default) |
 | `script_powershell_exe` | PowerShell executable (`powershell.exe` default) |
 | `script_default_timeout_ms` | Default script timeout in ms (`300000`) |
@@ -88,6 +105,7 @@ Start from `App.Sample.config` (production-shaped) or the published sample next 
 | `script_engine_{id}_display` | Optional display name |
 | `gate_pause_timeout_ms` | Agent gate Pause timeout in ms (`300000`) |
 | `script_plugins_dir` | Directory of `IZeronAgentPlugin` DLLs (`plugins`). Skips `Zeron.*` / `System.*` / `Microsoft.*`. Sample: [`Samples/SampleAgentGatePlugin`](../Samples/SampleAgentGatePlugin/README.md) |
+| `script_plugins_allowlist` | Comma/semicolon-separated plugin **file names**, or `*` (default dev). See [Editions](./editions.md) |
 | `script_event_listener_enabled` | Run ScriptEventBridge NDJSON listener (`false` default) |
 | `script_event_listener_exe` | Listener executable |
 | `script_event_listener_args` | Listener arguments |

@@ -17,7 +17,8 @@ Push a version tag (for example `v1.0.1`) to run the **Release** workflow. After
 | Asset | Contents |
 |-------|----------|
 | `zeron-server-win-x64.zip` | `Zeron.Server` publish output |
-| `zeron-agent-win-x64.zip` | `Zeron.Demand` publish output + `App.Sample.config` |
+| `zeron-agent-win-x64.zip` | `Zeron.Demand` (`net10.0-windows`) publish + `App.Sample.config` |
+| `zeron-agent-linux-x64.zip` | `Zeron.Demand` (`net10.0`) publish + systemd unit sample + `App.config` (CI artifact `zeron-agent-linux-x64`) |
 
 ```powershell
 git tag v1.0.1
@@ -159,6 +160,78 @@ Install and start the Windows Service:
 sc create ZeronDemand binPath= "C:\path\to\publish\agent\Zeron.Demand.exe"
 sc start ZeronDemand
 ```
+
+Foreground mode (Windows or Linux, useful for containers / systemd):
+
+```powershell
+# Windows — same binary, no Topshelf service wrapper
+.\Zeron.Demand.exe --console
+# or
+$env:ZERON_DEMAND_FOREGROUND = "1"; .\Zeron.Demand.exe
+```
+
+```bash
+# Linux — build/publish net10.0 (non-windows TFM)
+dotnet publish Zeron.Demand/Zeron.Demand.csproj -c Release -f net10.0 -r linux-x64 --self-contained false -o ./publish/agent-linux
+cp Zeron.Demand/App.Sample.config ./publish/agent-linux/App.config
+export ZERON_DEMAND_FOREGROUND=1
+dotnet ./publish/agent-linux/Zeron.Demand.dll
+```
+
+Register **systemd** (sample unit ships in `Zeron.Demand/scripts/zeron-demand.service` — adjust `WorkingDirectory` and `ExecStart`):
+
+```bash
+sudo cp ./publish/agent-linux/scripts/zeron-demand.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now zeron-demand
+```
+
+On Linux, built-in `powershell` (Windows PowerShell) is not registered; use catalog **ScriptEngine** / `script_engine_*` App.config keys for **pwsh**, **bash**, or other `ExternalProcess` engines.
+
+Copy **`App.Sample.linux.config`** → `App.config` for a Linux-oriented template (`env:ZERON_AGENT_API_KEY`, `script_engine_pwsh` / `bash`).
+
+### systemd secrets (recommended)
+
+```bash
+sudo mkdir -p /etc/zeron
+sudo install -m 600 /dev/stdin /etc/zeron/agent.env <<'EOF'
+ZERON_AGENT_API_KEY=your-shared-agent-key
+ZERON_CRYPT_SALT=match-server-salt
+ZERON_CRYPT_IV=match-server-iv
+ZERON_DEMAND_FOREGROUND=1
+EOF
+```
+
+In `zeron-demand.service`, add `EnvironmentFile=/etc/zeron/agent.env` under `[Service]`, and keep `App.config` references like `env:ZERON_AGENT_API_KEY`.
+
+## Linux agent smoke test
+
+Use this after unpacking **`zeron-agent-linux-x64.zip`** (or a local `dotnet publish`).
+
+#### A. Boot-only (no Server)
+
+Verifies the binary, `DemandBoot`, and Script Host start. Automated:
+
+```bash
+chmod +x scripts/linux-smoke.sh
+./scripts/linux-smoke.sh /opt/zeron/agent
+```
+
+CI runs the same script on `publish/agent-linux` before zipping. Uses `Resource/App.Smoke.config` (disables Server heartbeat and ZMQ SUB).
+
+#### B. End-to-end (with Server)
+
+| Step | Check |
+|------|--------|
+| 1 | Server `GET /health` and `GET /ready` are healthy |
+| 2 | Copy `curve-server.public` to agent `Resource/`; CURVE/HMAC keys match [section 6](#6-transport-security-curve--hmac) |
+| 3 | `export ZERON_AGENT_API_KEY=...` (same as `Zeron:AgentApiKey`); `App.config` uses `env:ZERON_AGENT_API_KEY` for `server_api_key` and `zmq_sub_api_key` |
+| 4 | `dotnet Zeron.Demand.dll --console` or `systemctl start zeron-demand` — log contains `foreground host started` |
+| 5 | Dashboard **Agents** — agent **healthy**, heartbeat recent |
+| 6 | Task **HealthCheck** targeting the agent → assignment **completed** |
+| 7 | Optional: `HealthCheck` via local REP if `zmq_rep_enabled=true` — response lists `scriptEngines` with `pwsh` / `bash` when configured |
+
+If step 5 fails, see [Agent Connection Guide](./agent-connection.md).
 
 ## 5. Verify Deployment
 

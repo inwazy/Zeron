@@ -3,19 +3,63 @@
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Security.Claims;
 using Zeron.Server.Data;
 using Zeron.Server.ZCore;
 using Zeron.Server.ZInterfaces;
-using Zeron.Server.ZServers;
+using Zeron.ZCore;
 using Zeron.ZCore.Type;
+using Zeron.ZCore.Utils;
 
 namespace Zeron.Server.ZServers.Tests
 {
+    /// <summary>
+    /// AuditLogServerTests
+    /// </summary>
     [TestClass()]
     public class AuditLogServerTests
     {
+        [TestCleanup]
+        public void Cleanup()
+        {
+            ZeronEventBus.Current.Clear();
+        }
+
+        /// <summary>
+        /// WriteAsync publishes audit.written on the in-process bus.
+        /// </summary>
+        [TestMethod()]
+        public async Task WriteAsyncPublishesAuditWrittenOnBusTest()
+        {
+            ZeronEventType? captured = null;
+
+            using IDisposable sub = ZeronEventBus.Current.Subscribe(
+                ZeronEventTopics.AuditWritten,
+                evt => captured = evt);
+
+            await using ZeronServerDbContext dbContext = CreateContext();
+            AuditLogServer audit = new(dbContext);
+
+            AuditLogInfoType info = await audit.WriteAsync(
+                AuditActions.CatalogCreate,
+                success: true,
+                summary: "bus audit test",
+                actor: new AuditActorType
+                {
+                    Username = "bus-ops",
+                    Role = ServerRoles.Operator
+                },
+                targetType: "package",
+                targetKey: "bus-pkg");
+
+            Assert.IsNotNull(captured);
+            Assert.AreEqual(ZeronEventTopics.AuditWritten, captured!.Topic);
+            Assert.AreEqual("server", captured.Source);
+            Assert.AreEqual(new Guid(info.Id!).ToString("N"), captured.CorrelationId);
+            Assert.IsTrue(captured.PayloadJson?.Contains("bus audit test", StringComparison.Ordinal));
+            Assert.IsTrue(captured.PayloadJson?.Contains("bus-ops", StringComparison.Ordinal));
+        }
+
         /// <summary>
         /// Catalog create writes an audit row when actor is provided.
         /// </summary>
@@ -232,12 +276,22 @@ namespace Zeron.Server.ZServers.Tests
         {
             private readonly IReadOnlySet<string>? m_Allowed;
 
+            /// <summary>
+            /// FixedAgentScopeFilter constructor.
+            /// </summary>
+            /// <param name="allowed"></param>
             public FixedAgentScopeFilter(
                 IReadOnlySet<string>? allowed)
             {
                 m_Allowed = allowed;
             }
 
+            /// <summary>
+            /// GetAllowedAgentKeysAsync test.
+            /// </summary>
+            /// <param name="user"></param>
+            /// <param name="cancellationToken"></param>
+            /// <returns></returns>
             public Task<IReadOnlySet<string>?> GetAllowedAgentKeysAsync(
                 ClaimsPrincipal? user,
                 CancellationToken cancellationToken = default)

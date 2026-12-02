@@ -16,13 +16,13 @@
                 <LoadingButton CssClass="btn"
                                 Text="Run Now"
                                 IsLoading="@m_IsBusy"
-                                OnClick="RunNowAsync" />
+                                OnClick="RequestRunNow" />
                 @if (m_Schedule.Enabled)
                 {
                     <LoadingButton CssClass="btn btn-secondary"
                                     Text="Disable"
                                     IsLoading="@m_IsBusy"
-                                    OnClick="() => SetEnabledAsync(false)" />
+                                    OnClick="RequestDisable" />
                 }
                 else
                 {
@@ -43,6 +43,22 @@
         </Authorized>
     </AuthorizeView>
 </PageHeader>
+
+<ConfirmDialog IsOpen="@m_ShowRunNowConfirm"
+               Title="Run schedule now?"
+               Message="@($"Run '{m_Schedule?.Name ?? "this schedule"}' immediately? This dispatches a task outside the cron schedule.")"
+               ConfirmText="Run Now"
+               IsBusy="@m_IsBusy"
+               OnConfirm="ConfirmRunNowAsync"
+               OnCancel="CloseRunNowConfirm" />
+
+<ConfirmDialog IsOpen="@m_ShowDisableConfirm"
+               Title="Disable schedule?"
+               Message="@($"Disable '{m_Schedule?.Name ?? "this schedule"}'? Cron runs stop until you enable it again.")"
+               ConfirmText="Disable"
+               IsBusy="@m_IsBusy"
+               OnConfirm="ConfirmDisableAsync"
+               OnCancel="CloseDisableConfirm" />
 
 <ConfirmDialog IsOpen="@m_ShowDeleteConfirm"
                Title="Delete schedule?"
@@ -120,7 +136,11 @@ else
                 <div class="form-grid">
                     <label>
                         Name
-                        <InputText @bind-Value="m_Edit.Name" />
+                        <InputText id="schedule-edit-name"
+                                   @bind-Value="m_Edit.Name"
+                                   aria-invalid="@(!string.IsNullOrWhiteSpace(m_NameError))"
+                                   aria-describedby="@FormFieldValidation.DescribedBy("schedule-edit-name-error", m_NameError)" />
+                        <FormFieldError Id="schedule-edit-name-error" Message="@m_NameError" />
                     </label>
                     <label>
                         Description
@@ -128,15 +148,28 @@ else
                     </label>
                     <label>
                         Cron Expression
-                        <InputText @bind-Value="m_Edit.Cron" />
+                        <InputText id="schedule-edit-cron"
+                                   @bind-Value="m_Edit.Cron"
+                                   aria-invalid="@(!string.IsNullOrWhiteSpace(m_CronError))"
+                                   aria-describedby="@FormFieldValidation.DescribedBy("schedule-edit-cron-error", m_CronError)" />
+                        <FormFieldError Id="schedule-edit-cron-error" Message="@m_CronError" />
+                        <small class="muted">5-field NCrontab, evaluated in server local time. Example: <code>0 8 * * *</code> daily at 08:00</small>
                     </label>
                     <label>
                         Target API
-                        <InputText @bind-Value="m_Edit.TargetApi" />
+                        <InputText id="schedule-edit-target-api"
+                                   @bind-Value="m_Edit.TargetApi"
+                                   aria-invalid="@(!string.IsNullOrWhiteSpace(m_TargetApiError))"
+                                   aria-describedby="@FormFieldValidation.DescribedBy("schedule-edit-target-api-error", m_TargetApiError)" />
+                        <FormFieldError Id="schedule-edit-target-api-error" Message="@m_TargetApiError" />
                     </label>
                     <label>
                         Command
-                        <InputText @bind-Value="m_Edit.Command" />
+                        <InputText id="schedule-edit-command"
+                                   @bind-Value="m_Edit.Command"
+                                   aria-invalid="@(!string.IsNullOrWhiteSpace(m_CommandError))"
+                                   aria-describedby="@FormFieldValidation.DescribedBy("schedule-edit-command-error", m_CommandError)" />
+                        <FormFieldError Id="schedule-edit-command-error" Message="@m_CommandError" />
                     </label>
                     <label>
                         Target Type
@@ -150,14 +183,22 @@ else
                     {
                         <label>
                             Agent Id
-                            <InputText @bind-Value="m_Edit.AgentId" />
+                            <InputText id="schedule-edit-agent-id"
+                                       @bind-Value="m_Edit.AgentId"
+                                       aria-invalid="@(!string.IsNullOrWhiteSpace(m_AgentIdError))"
+                                       aria-describedby="@FormFieldValidation.DescribedBy("schedule-edit-agent-id-error", m_AgentIdError)" />
+                            <FormFieldError Id="schedule-edit-agent-id-error" Message="@m_AgentIdError" />
                         </label>
                     }
                     @if (m_Edit.TargetType == "filter")
                     {
                         <label>
                             Hostname Pattern
-                            <InputText @bind-Value="m_Edit.HostnamePattern" />
+                            <InputText id="schedule-edit-hostname"
+                                       @bind-Value="m_Edit.HostnamePattern"
+                                       aria-invalid="@(!string.IsNullOrWhiteSpace(m_HostnameError))"
+                                       aria-describedby="@FormFieldValidation.DescribedBy("schedule-edit-hostname-error", m_HostnameError)" />
+                            <FormFieldError Id="schedule-edit-hostname-error" Message="@m_HostnameError" />
                         </label>
                     }
                     <div class="actions">

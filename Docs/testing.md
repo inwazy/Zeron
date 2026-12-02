@@ -31,12 +31,58 @@ E2E tests use `ZeronServerWebApplicationFactory` (`WebApplicationFactory<Program
 1. **HeartbeatWithoutApiKeyReturnsUnauthorized** — rejects missing agent key
 2. **AgentHeartbeatTaskDispatchFlow** — heartbeat → online → create task → pending task → report result
 3. **AgentDiagnosticsReturnsHealthyState** — diagnostic API after successful heartbeat
+4. **PackageDeployCreatesTask** — catalog + deploy API creates ManagedPackage task
+5. **DotNetGateCancelInstallFailsAssignmentE2ETest** — deploy → pending assignment → in-process `gate.install` Cancel → `/api/tasks/results` → assignment leaves heartbeat pending list (no real installer; fake `FilePath`)
+6. **DotNetGatePauseThenResumeCompletesAssignmentE2ETest** — same flow with Pause/Resume; benign `cmd.exe /c exit 0` as installer substitute
 
 ### Example
 
 ```powershell
 dotnet test ZeronTests/ZeronTests.csproj --filter "FullyQualifiedName~ServerE2ETests"
+dotnet test ZeronTests/ZeronTests.csproj --filter "FullyQualifiedName~DotNetGate"
 ```
+
+## Demand host (unit)
+
+| Test | Verifies |
+|------|----------|
+| `DemandCliTests.WantsForegroundHostRecognizesConsoleFlagTest` | `--console` / `-c` foreground flags |
+| `DemandCliTests.IsTopshelfServiceCommandTest` | Topshelf `install` verb detection (Windows service path) |
+
+## Server plugin (unit)
+
+| Test | Verifies |
+|------|----------|
+| `ZeronServerPluginLoaderTests.LoadServerPluginsFindsSampleAssemblyTest` | `LoadServerPlugins` loads sample DLL |
+
+## Plugin policy (unit)
+
+| Test | Verifies |
+|------|----------|
+| `PluginAssemblyPolicyTests.AllowAllWhenEmptyOrStarTest` | `*` / empty allow-list |
+| `PluginAssemblyPolicyTests.AllowListMatchesFileNameOnlyTest` | Explicit DLL names |
+
+## Secret resolution (unit)
+
+| Test | Verifies |
+|------|----------|
+| `SecureKeyStorageTests.ResolveConfiguredSecretEnvPrefixTest` | `env:VAR` |
+| `SecureKeyStorageTests.ResolveConfiguredSecretFilePrefixTest` | `file:` absolute path |
+| `ApiKeyValidatorTests.ValidateConfiguredEnvReferenceTest` | NetMQ key validate via `env:` |
+
+CI job `publish-agent-linux` publishes `zeron-agent-linux-x64.zip` (`dotnet publish … -f net10.0 -r linux-x64` on Ubuntu) and runs `scripts/linux-smoke.sh` (boot-only) before zipping.
+
+**CLI pitfall:** `dotnet restore -f` is `--force`, not framework. Use `dotnet publish -f net10.0` (or `msbuild /p:TargetFramework=net10.0`) when restoring a specific TFM.
+
+Manual boot smoke: [deployment.md — Linux agent smoke test](./deployment.md#linux-agent-smoke-test).
+
+## Server bus publish (unit)
+
+| Test | Verifies |
+|------|----------|
+| `TaskDispatcherServerTests.ReportResultAsyncPublishesAssignmentAndTaskCompletedOnBusTest` | `assignment.completed` + `task.completed` after result report |
+| `TaskDispatcherServerTests.DispatchPendingAssignmentsAsyncGateCancelPublishesFailedAssignmentOnBusTest` | Gate dispatch Cancel → `assignment.completed` (`failed`) |
+| `AuditLogServerTests.WriteAsyncPublishesAuditWrittenOnBusTest` | `audit.written` after `WriteAsync` |
 
 ## EF Core Migrations
 
@@ -82,6 +128,7 @@ Artifacts (retention 30 days):
 
 - `zeron-server-win-x64` → `zeron-server-win-x64.zip`
 - `zeron-agent-win-x64` → `zeron-agent-win-x64.zip`
+- `zeron-agent-linux-x64` → `zeron-agent-linux-x64.zip`
 
 Triggers: push/PR to `main`, `master`, or `develop`.
 

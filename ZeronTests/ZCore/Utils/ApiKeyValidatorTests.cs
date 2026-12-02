@@ -3,9 +3,15 @@
 
 namespace Zeron.ZCore.Utils.Tests
 {
+    /// <summary>
+    /// ApiKeyValidatorTests
+    /// </summary>
     [TestClass()]
     public class ApiKeyValidatorTests
     {
+        /// <summary>
+        /// ValidateMatchingKeyTest test.
+        /// </summary>
         [TestMethod()]
         public void ValidateMatchingKeyTest()
         {
@@ -16,6 +22,9 @@ namespace Zeron.ZCore.Utils.Tests
             Assert.IsTrue(isValid);
         }
 
+        /// <summary>
+        /// ValidateMultipleKeysTest test.
+        /// </summary>
         [TestMethod()]
         public void ValidateMultipleKeysTest()
         {
@@ -26,6 +35,9 @@ namespace Zeron.ZCore.Utils.Tests
             Assert.IsTrue(isValid);
         }
 
+        /// <summary>
+        /// ValidateWrongKeyTest test.
+        /// </summary>
         [TestMethod()]
         public void ValidateWrongKeyTest()
         {
@@ -36,12 +48,38 @@ namespace Zeron.ZCore.Utils.Tests
             Assert.IsFalse(isValid);
         }
 
+        /// <summary>
+        /// ValidateEmptyKeyTest test.
+        /// </summary>
         [TestMethod()]
         public void ValidateEmptyKeyTest()
         {
             bool isValid = ApiKeyValidator.Validate("", EncryptionProvider.Encrypt("zeron.testkey"));
 
             Assert.IsFalse(isValid);
+        }
+
+        /// <summary>
+        /// ValidateConfiguredEnvReferenceTest test.
+        /// </summary>
+        [TestMethod()]
+        public void ValidateConfiguredEnvReferenceTest()
+        {
+            const string varName = "ZERON_TEST_API_KEY";
+            string? previous = Environment.GetEnvironmentVariable(varName);
+            const string secret = "env-api-key";
+
+            try
+            {
+                Environment.SetEnvironmentVariable(varName, secret);
+                string encrypted = EncryptionProvider.Encrypt(secret);
+                bool isValid = ApiKeyValidator.Validate("env:" + varName, encrypted);
+                Assert.IsTrue(isValid);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(varName, previous);
+            }
         }
     }
 }
